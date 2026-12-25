@@ -418,6 +418,7 @@ refreshWish();
         const debugInfo = document.getElementById('debug-info');
         const camBtn = document.getElementById('cam-btn');
         let isCameraRunning = false;
+        let cameraPending=false;
         
         // 检测是否为iOS设备
         function isIOSDevice() {
@@ -495,6 +496,7 @@ refreshWish();
 
 
             animate();
+            initMediaPipe();
         }
         // iOS Safari兼容的触摸事件处理
         function getTouchCoords(e) {
@@ -907,26 +909,26 @@ btn.onclick=()=>{window.setMode('TREE');particleSystem.splice(particleSystem.ind
         }
 
         async function initMediaPipe() {
-            if (isCameraRunning) return;
-            if (camBtn) camBtn.innerText = "初始化中...";
-            debugInfo.innerText = "加载AI模型中...";
+            if (isCameraRunning || cameraPending) return; cameraPending=true;
+            camBtn.innerText='请求摄像头';
+            debugInfo.innerText='请允许摄像头访问，或直接点按操作';
             video = document.getElementById('webcam');
             
             // iOS Safari需要用户交互才能启动视频
             const iosDevice = isIOSDevice();
             
             try {
-                // iOS Safari可能需要使用CPU模式，因为GPU支持可能有限
-                const delegate = iosDevice ? "CPU" : "GPU";
-                const {FilesetResolver,HandLandmarker}=await import("@mediapipe/tasks-vision"); const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm");
-                handLandmarker = await HandLandmarker.createFromOptions(vision, {
-                    baseOptions: { 
-                        modelAssetPath: `https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task`, 
-                        delegate: delegate 
-                    },
-                    runningMode: "VIDEO", 
-                    numHands: 1
-                });
+
+
+
+
+
+
+
+
+
+
+
                 
                 // iOS Safari视频约束优化
                 const constraints = { 
@@ -992,6 +994,18 @@ btn.onclick=()=>{window.setMode('TREE');particleSystem.splice(particleSystem.ind
                 });
                 
                 // 现在才开始预测
+                camBtn.innerText='加载手势中';
+                // iOS Safari可能需要使用CPU模式，因为GPU支持可能有限
+                const delegate = iosDevice ? "CPU" : "GPU";
+                const {FilesetResolver,HandLandmarker}=await import("@mediapipe/tasks-vision"); const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm");
+                handLandmarker = await HandLandmarker.createFromOptions(vision, {
+                    baseOptions: { 
+                        modelAssetPath: `https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task`, 
+                        delegate: delegate 
+                    },
+                    runningMode: "VIDEO", 
+                    numHands: 1
+                });
                 requestAnimationFrame(predictWebcam);
                 
                 // 隐藏视频预览窗口，但保持功能正常
@@ -1003,6 +1017,7 @@ btn.onclick=()=>{window.setMode('TREE');particleSystem.splice(particleSystem.ind
                 }
                 isCameraRunning = true;
             } catch(e) {
+                video.srcObject?.getTracks().forEach(track=>track.stop()); video.srcObject=null;
                 console.error("Camera error:", e);
                 let msg = "摄像头错误";
                 if (e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError') {
@@ -1027,7 +1042,7 @@ btn.onclick=()=>{window.setMode('TREE');particleSystem.splice(particleSystem.ind
                     camBtn.classList.remove('active');
                 }
                 isCameraRunning = false;
-            }
+            } finally {cameraPending=false;}
         }
         let lastVideoTime = -1;
         let isPredicting = false;
@@ -1217,7 +1232,7 @@ btn.onclick=()=>{window.setMode('TREE');particleSystem.splice(particleSystem.ind
                 camBtn.addEventListener('click', (e) => {
                     e.preventDefault();
                     e.stopPropagation();
-                    if(isCameraRunning){video.srcObject?.getTracks().forEach(t=>t.stop());video.srcObject=null;STATE.hand.detected=isCameraRunning=false;camBtn.innerText='启用手势';camBtn.classList.remove('active');return}
+                    if(isCameraRunning){video.srcObject?.getTracks().forEach(t=>t.stop());video.srcObject=null;handLandmarker?.close();handLandmarker=null;STATE.hand.detected=isCameraRunning=false;camBtn.innerText='启用手势';camBtn.classList.remove('active');return}
                     initMediaPipe();
                 });
             }
